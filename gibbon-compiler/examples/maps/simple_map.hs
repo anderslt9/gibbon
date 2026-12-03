@@ -1,4 +1,4 @@
-import Gibbon.List
+module SimpleMap where
 data TreeA = NodeA Int TreeA TreeA | EmptyA
 data TreeB = NodeB Float TreeB TreeB | EmptyB
 
@@ -10,6 +10,6 @@ gibbon_main =
         transformList = tlist [(NodeA, NodeB, f)]
         tr2 = gmap transformList tr1
         _ = printPacked tr1
-        _ = print_newline()
+        _ = printchar '\n'
         _ = printPacked tr2
     in ()
