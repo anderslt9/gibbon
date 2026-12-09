@@ -5,6 +5,12 @@ set -u
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 maps_dir="$repo_root/gibbon-compiler/examples/maps"
 
+testing_dir="$repo_root/testing_gmap"
+
+if [ ! -d "$testing_dir" ]; then
+    mkdir "$testing_dir"
+fi
+
 cd "$repo_root/gibbon-compiler"
 export GIBBONDIR="$repo_root"
 
@@ -26,5 +32,5 @@ for source_file in "$maps_dir"/*.hs; do
 
     echo "Running $file_name"
     run_gibbon -v3 -r --packed "examples/maps/$file_name" \
-        &> "$repo_root/${base_name}_results.txt"
+        &> "$testing_dir/${base_name}_results.txt"
 done

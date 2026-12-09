@@ -1084,15 +1084,15 @@ tcExp ddefs sbst venv fenv bound_tyvars is_main ex = (\(a,b,c) -> (a,b,c)) <$>
           (\(s, mb_in_ty, mb_out_ty, ls_acc)
                   (in_con, out_con, arg) -> do
             
-            -- get the in and out data constructors
+            -- get the in and out data constructors from ddefs
             let in_tycon  = getTyOfDataCon ddefs in_con
                 out_tycon = getTyOfDataCon ddefs out_con
             
-            -- get in and out return types/fields
+            -- get in and out return types/fields from ddefs
             (_in_tyapps, in_fields, in_ret_ty) <- instDataConTy ddefs in_con
             (_out_tyapps, out_fields, out_ret_ty) <- instDataConTy ddefs out_con
             
-            -- unify in and out return types
+            -- unify in and out return types (ddefs vs current context)
             in_s1 <- unify ex inty in_ret_ty
             out_s1 <- unify ex outty out_ret_ty
             
@@ -1100,13 +1100,13 @@ tcExp ddefs sbst venv fenv bound_tyvars is_main ex = (\(a,b,c) -> (a,b,c)) <$>
             let in_payload_ty = payloadTy in_tycon in_fields
                 out_payload_ty = payloadTy out_tycon out_fields
                 expected_arg_ty = ArrowTy [in_payload_ty] out_payload_ty
-            
+
             -- typecheck expression
             (s1, arg_ty, arg_tc) <-
               tcExpChecked ddefs (s <> in_s1 <> out_s1) venv fenv
                             bound_tyvars is_main expected_arg_ty arg
             arg_s <- unify arg expected_arg_ty arg_ty
-            
+
             -- ensure in and out types agree between transforms
             in_s2 <- case mb_in_ty of
                        Nothing -> pure emptySubst
@@ -1119,6 +1119,13 @@ tcExp ddefs sbst venv fenv bound_tyvars is_main ex = (\(a,b,c) -> (a,b,c)) <$>
             let s' = s <> in_s1 <> out_s1 <> s1 <> arg_s <> in_s2 <> out_s2
                 in_ty' = zonkTy s' in_ret_ty
                 out_ty' = zonkTy s' out_ret_ty
+            
+            -- err $ text "s': " <+> doc s'
+            --     $$ text "in_ty': " <+> doc in_ty'
+            --     $$ text "out_ty': " <+> doc out_ty'
+            --     $$ text "in_con: " <+> doc in_con
+            --     $$ text "out_con: " <+> doc out_con
+            --     $$ text "zonkedExp: " <+> doc (zonkExp s' arg_tc)
             pure (s', Just in_ty', Just out_ty',
                   ls_acc ++ [(in_con,
                               out_con,
@@ -1142,6 +1149,7 @@ tcExp ddefs sbst venv fenv bound_tyvars is_main ex = (\(a,b,c) -> (a,b,c)) <$>
                 Ext (GMap (zonkTy s4 ty)
                           (zonkExp s4 transforms_tc)
                           (zonkExp s4 object_tc)))
+        -- TODO expand to support regular functions as well
         transforms_ty' ->
           err $ text "gmap expected a transform list, but got:"
                <+> doc transforms_ty'

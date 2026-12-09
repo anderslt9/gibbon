@@ -477,7 +477,10 @@ monoOblsTy ddefs1 t = do
     SymSetTy -> pure t
     SymHashTy-> pure t
     IntHashTy-> pure t
-    TransformListTy{} -> pure t
+    TransformListTy inty outty -> do
+      inty' <- monoOblsTy ddefs1 inty
+      outty' <- monoOblsTy ddefs1 outty
+      pure $ TransformListTy inty' outty'
 
 
 -- | Collect monomorphization obligations.
@@ -641,14 +644,19 @@ collectMonoObls ddefs env2 toplevel ex =
           e' <- go e
           pure $ Ext $ L p e'
         TransformList inty outty ls -> do
+          inty' <- monoOblsTy ddefs inty
+          outty' <- monoOblsTy ddefs outty
           ls' <- mapM (\(inCons, outCons, e) -> do
+                         inCons' <- monoTransformCon ddefs inty inCons
+                         outCons' <- monoTransformCon ddefs outty outCons
                          e' <- go e
-                         pure (inCons, outCons, e')) ls
-          pure $ Ext $ TransformList inty outty ls'
+                         pure (inCons', outCons', e')) ls
+          pure $ Ext $ TransformList inty' outty' ls'
         GMap dec e1 e2 -> do
           e1' <- go e1
           e2' <- go e2
-          pure $ Ext $ GMap dec e1' e2'
+          dec' <- monoOblsTy ddefs dec
+          pure $ Ext $ GMap dec' e1' e2'
         LinearExt{} -> error $ "collectMonoObls: a linear types extension wasn't desugared: " ++ sdoc ex
     SpawnE f [] args -> do
       args' <- mapM (collectMonoObls ddefs env2 toplevel) args
@@ -663,6 +671,18 @@ collectMonoObls ddefs env2 toplevel ex =
     FoldE{} -> error $ "collectMonoObls: TODO: " ++ sdoc ex
   where
     go = collectMonoObls ddefs env2 toplevel
+
+    monoTransformCon :: DDefs0 -> Ty0 -> DataCon -> MonoM DataCon
+    monoTransformCon ddefs1 ty dcon =
+      case ty of
+        PackedTy tycon tyapps
+          | getTyOfDataCon ddefs1 dcon == tycon -> do
+              mono_st <- get
+              let tyapps' = map (updateTyConsTy ddefs1 mono_st) tyapps
+              pure $ case M.lookup (tycon, tyapps') (mono_dcons mono_st) of
+                       Nothing -> dcon
+                       Just suffix -> dcon ++ fromVar suffix
+        _ -> pure dcon
 
     -- 'fn' Could be either a lambda, or toplevel
     addFnObl :: Var -> [Ty0] -> MonoM Var
@@ -859,7 +879,7 @@ updateTyConsExp ddefs mono_st ex =
     Ext (BenchE{})     -> ex
     Ext (ParE0 ls)     -> Ext $ ParE0 $ map go ls
     Ext (TransformList inty outty ls) -> Ext $ TransformList (updateTyConsTy ddefs mono_st inty) (updateTyConsTy ddefs mono_st outty) $ map (\(inCons, outCons, e) -> (inCons, outCons, go e)) ls
-    Ext (GMap dec e1 e2) -> Ext $ GMap dec (go e1) (go e2)
+    Ext (GMap dec e1 e2) -> Ext $ GMap (updateTyConsTy ddefs mono_st dec) (go e1) (go e2)
     Ext (PrintPacked ty arg) -> Ext $ PrintPacked (updateTyConsTy ddefs mono_st ty) (go arg)
     Ext (CopyPacked ty arg) -> Ext $ CopyPacked (updateTyConsTy ddefs mono_st ty) (go arg)
     Ext (TravPacked ty arg) -> Ext $ TravPacked (updateTyConsTy ddefs mono_st ty) (go arg)
@@ -895,7 +915,7 @@ updateTyConsTy ddefs mono_st ty =
     SymSetTy -> ty
     SymHashTy -> ty
     IntHashTy -> ty
-    TransformListTy{} -> ty
+    TransformListTy inty outty -> TransformListTy (go inty) (go outty)
   where
     go = updateTyConsTy ddefs mono_st
 
